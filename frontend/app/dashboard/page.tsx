@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-
+import Link from "next/link";
 interface User {
   id: string;
   name: string;
@@ -138,9 +138,9 @@ export default function DashboardPage() {
             <div style={{ fontSize: "13px", fontWeight: 700, color: "#c4b0f0", marginBottom: "4px" }}>Ready to start? 🚀</div>
             <div style={{ fontSize: "12px", color: "#6a5888" }}>Pick your first problem and begin the journey</div>
           </div>
-          <a href="/problems" style={{ background: "#7c5fe0", borderRadius: "8px", padding: "9px 18px", fontSize: "13px", fontWeight: 800, color: "#fff", textDecoration: "none", whiteSpace: "nowrap" }}>
+          <Link href="/problems" style={{ background: "#7c5fe0", borderRadius: "8px", padding: "9px 18px", fontSize: "13px", fontWeight: 800, color: "#fff", textDecoration: "none", whiteSpace: "nowrap" }}>
             Browse problems →
-          </a>
+          </Link>
         </div>
 
         {/* Recent activity */}

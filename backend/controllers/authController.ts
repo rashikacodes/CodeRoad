@@ -17,7 +17,7 @@ export async function register(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const { name, email, password } = parsed.data;
+    const { name, email, password, goal } = parsed.data;
 
     const existingUser = await User.findOne({ email });
     if (existingUser) {
@@ -26,7 +26,7 @@ export async function register(req: Request, res: Response): Promise<void> {
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const user = await User.create({ name, email, passwordHash });
+    const user = await User.create({ name, email, passwordHash, goal });
 
     const token = generateToken(user._id.toString(), user.role);
 
@@ -38,6 +38,7 @@ export async function register(req: Request, res: Response): Promise<void> {
         name: user.name,
         email: user.email,
         role: user.role,
+        goal:user.goal,
       },
     });
   } catch (err) {
@@ -78,6 +79,7 @@ export async function login(req: Request, res: Response): Promise<void> {
         name: user.name,
         email: user.email,
         role: user.role,
+        goal:user.goal,
       },
     });
   } catch (err) {

@@ -3,30 +3,26 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-
+import Link from "next/link"
 interface Example {
   input: string;
   output: string;
   explanation?: string;
 }
 
-interface Hint {
-  order: number;
-  content: string;
-}
 
 interface Problem {
   _id: string;
   title: string;
   slug: string;
-  difficulty: "easy" | "medium" | "hard";
+  difficulty: "Easy" | "Medium" | "Hard";
   topics: string[];
   companies: string[];
   description: string;
   examples: Example[];
   constraints: string;
-  hints: Hint[];
-  visibleTestCases: { input: string; output: string }[];
+  hintCount: number;
+  visibleTestCases: { input: string; expectedOutput: string }[];
 }
 
 interface TestResult {
@@ -60,18 +56,24 @@ public:
   // Hint drawer
   const [hintOpen, setHintOpen] = useState(false);
   const [currentHint, setCurrentHint] = useState(0);
+  const [hints, setHints] = useState<string[]>([]);
+  const [hintLoading, setHintLoading] = useState(false);
+  const [hintError, setHintError] = useState("");
+  const [hintsLoaded, setHintsLoaded] = useState(false);
 
-  const diffColor = (d: string) => {
-    if (d === "easy") return "#28d4b8";
-    if (d === "medium") return "#e8a020";
-    return "#e060a0";
-  };
+ const diffColor = (d: string) => {
+  const x = d.toLowerCase();
+  if (x === "easy") return "#28d4b8";
+  if (x === "medium") return "#e8a020";
+  return "#e060a0";
+};
 
-  const diffBg = (d: string) => {
-    if (d === "easy") return "#001a18";
-    if (d === "medium") return "#1a0e00";
-    return "#1a0818";
-  };
+const diffBg = (d: string) => {
+  const x = d.toLowerCase();
+  if (x === "easy") return "#001a18";
+  if (x === "medium") return "#1a0e00";
+  return "#1a0818";
+};
 
   useEffect(() => {
   const token = localStorage.getItem("cr_token");
@@ -97,7 +99,7 @@ public:
         topics: Array.isArray(p.topics) ? p.topics : [],
         companies: Array.isArray(p.companies) ? p.companies : [],
         examples: Array.isArray(p.examples) ? p.examples : [],
-        hints: Array.isArray(p.hints) ? p.hints : [],
+        hintCount: typeof p.hintCount === "number" ? p.hintCount : 0,
         visibleTestCases: Array.isArray(p.visibleTestCases) ? p.visibleTestCases : [],
       });
     })
@@ -107,13 +109,57 @@ public:
     })
     .finally(() => setLoading(false));
 }, [slug, router]);
+const problemSlug = problem?.slug;
+
+useEffect(() => {
+  if (!problemSlug) return;
+  const token = localStorage.getItem("cr_token");
+  if (!token) return;
+  fetch(`http://localhost:5000/api/problems/${problemSlug}/hints`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+    .then((res) => res.json())
+    .then((data) => {
+      if (Array.isArray(data.hints)) {
+        setHints(data.hints.map((h: { content: string }) => h.content));
+        setCurrentHint(Math.max(data.hints.length - 1, 0));
+        setHintsLoaded(true);
+      }
+    })
+    .catch(() => setHintError("Could not load your saved hints. Refresh the page."));
+}, [problemSlug]);
+
+async function revealNextHint() {
+  const token = localStorage.getItem("cr_token");
+  if (!token || !problem) return;
+  setHintLoading(true);
+  setHintError("");
+  try {
+    const res = await fetch(`http://localhost:5000/api/problems/${problem.slug}/hints/next`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setHintError(data.message || "Could not load hint");
+      return;
+    }
+    const nextIndex = hints.length;
+    setHints((h) => [...h, data.hint.content]);
+    setCurrentHint(nextIndex);
+  } catch {
+    setHintError("Cannot reach server");
+  } finally {
+    setHintLoading(false);
+  }
+}
   function handleSubmit() {
     setSubmitting(true);
     setBottomTab("results");
     // Mock result for now — real judge comes later
     setTimeout(() => {
       setResults([
-        { passed: true, input: problem?.visibleTestCases[0]?.input || "", expected: problem?.visibleTestCases[0]?.output || "", got: problem?.visibleTestCases[0]?.output || "" },
+        { passed: true, input: problem?.visibleTestCases[0]?.input || "", expected: problem?.visibleTestCases[0]?.expectedOutput || "", got: problem?.visibleTestCases[0]?.expectedOutput || "" },
       ]);
       setVerdict("wrong");
       setSubmitting(false);
@@ -138,7 +184,7 @@ public:
       {/* ── TOP NAV ── */}
       <div style={{ height: "44px", background: "#08060f", borderBottom: "1px solid #1e1438", display: "flex", alignItems: "center", padding: "0 16px", justifyContent: "space-between", flexShrink: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-         <a href="/problems" style={{ fontSize: "13px", color: "#6a5888", textDecoration: "none" }}>← Problems</a>
+         <Link href="/problems" style={{ fontSize: "13px", color: "#6a5888", textDecoration: "none" }}>← Problems</Link>
           <span style={{ color: "#1e1438" }}>/</span>
           <span style={{ fontSize: "13px", color: "#e0daf0", fontWeight: 600 }}>{problem.title}</span>
           <span style={{
@@ -281,49 +327,49 @@ public:
 
           {/* Hint drawer */}
           <AnimatePresence>
-            {hintOpen && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                transition={{ duration: 0.2 }}
-                style={{ background: "#0e0a1a", borderTop: "2px solid #7c5fe0", overflow: "hidden", flexShrink: 0 }}
-              >
-                <div style={{ padding: "12px 16px" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                    <span style={{ fontSize: "11px", color: "#7c5fe0", fontWeight: 700 }}>
-                      💡 Hint {currentHint + 1} of {problem.hints.length}
-                    </span>
-                    <div style={{ display: "flex", gap: "3px" }}>
-                      {problem.hints.map((_, i) => (
-                        <div key={i} style={{ width: "6px", height: "6px", borderRadius: "50%", background: i <= currentHint ? "#7c5fe0" : "#2e2248" }} />
-                      ))}
-                    </div>
-                  </div>
-                  <div style={{ fontSize: "13px", color: "#8878c0", lineHeight: "1.7", marginBottom: "10px" }}>
-                    {problem.hints[currentHint]?.content}
-                  </div>
-                  <div style={{ display: "flex", gap: "6px" }}>
-                    {currentHint < problem.hints.length - 1 && (
-                      <button
-                        onClick={() => setCurrentHint(currentHint + 1)}
-                        style={{ fontSize: "11px", padding: "5px 12px", borderRadius: "6px", border: "1px solid #7c5fe0", background: "#1e1438", color: "#c4b0f0", cursor: "pointer", fontWeight: 600 }}
-                      >
-                        Next hint →
-                      </button>
-                    )}
-                    <button
-                      onClick={() => setHintOpen(false)}
-                      style={{ fontSize: "11px", padding: "5px 10px", borderRadius: "6px", border: "1px solid #1e1438", background: "transparent", color: "#6a5888", cursor: "pointer" }}
-                    >
-                      Close
-                    </button>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
+  {hintOpen && (
+    <motion.div
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: "auto", opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      style={{ background: "#0e0a1a", borderTop: "2px solid #7c5fe0", overflow: "hidden", flexShrink: 0 }}
+    >
+      <div style={{ padding: "12px 16px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
+          <span style={{ fontSize: "11px", color: "#7c5fe0", fontWeight: 700 }}>
+            💡 Hint {hints.length === 0 ? 0 : currentHint + 1} of {problem.hintCount}
+          </span>
+          <div style={{ display: "flex", gap: "3px" }}>
+            {Array.from({ length: problem.hintCount }).map((_, i) => (
+              <div key={i} style={{ width: "6px", height: "6px", borderRadius: "50%", background: i < hints.length ? "#7c5fe0" : "#2e2248" }} />
+            ))}
+          </div>
+        </div>
+        <div style={{ fontSize: "13px", color: hintError ? "#e060a0" : "#8878c0", lineHeight: "1.7", marginBottom: "10px" }}>
+          {hintLoading ? "Loading hint..." : hintError || hints[currentHint]}
+        </div>
+        <div style={{ display: "flex", gap: "6px" }}>
+          {(currentHint < hints.length - 1 || hints.length < problem.hintCount) && (
+            <button
+              onClick={() => (currentHint < hints.length - 1 ? setCurrentHint(currentHint + 1) : revealNextHint())}
+              disabled={hintLoading}
+              style={{ fontSize: "11px", padding: "5px 12px", borderRadius: "6px", border: "1px solid #7c5fe0", background: "#1e1438", color: "#c4b0f0", cursor: "pointer", fontWeight: 600 }}
+            >
+              Next hint →
+            </button>
+          )}
+          <button
+            onClick={() => setHintOpen(false)}
+            style={{ fontSize: "11px", padding: "5px 10px", borderRadius: "6px", border: "1px solid #1e1438", background: "transparent", color: "#6a5888", cursor: "pointer" }}
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </motion.div>
+  )}
+</AnimatePresence>
           {/* Results panel */}
           <div style={{ background: "#08060f", borderTop: "1px solid #1e1438", flexShrink: 0 }}>
             <div style={{ display: "flex", borderBottom: "1px solid #1e1438" }}>
@@ -361,8 +407,16 @@ public:
           <div style={{ background: "#08060f", borderTop: "1px solid #1e1438", padding: "8px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
             <div style={{ display: "flex", gap: "6px" }}>
               <button
-                onClick={() => { setHintOpen(!hintOpen); setCurrentHint(0); }}
-                style={{ fontSize: "11px", padding: "6px 12px", borderRadius: "7px", border: "1px solid #2e2248", background: "#1e1438", color: "#c4b0f0", cursor: "pointer", fontWeight: 600 }}
+                onClick={() => {
+  if (hintOpen) { setHintOpen(false); return; }
+  setHintOpen(true);
+  setHintError("");
+  if (problem.hintCount === 0) { setHintError("No hints for this problem yet."); return; }
+  if (hints.length === 0) revealNextHint();
+  else setCurrentHint(hints.length - 1);
+}}
+disabled={!hintsLoaded}
+                style={{ fontSize: "11px", padding: "6px 12px", borderRadius: "7px", border: "1px solid #2e2248", background: "#1e1438", color: "#c4b0f0", cursor: hintsLoaded ? "pointer" : "not-allowed", opacity: hintsLoaded ? 1 : 0.5, fontWeight: 600 }}
               >
                 💡 Hint
               </button>

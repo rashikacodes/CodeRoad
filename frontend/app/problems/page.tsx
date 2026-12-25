@@ -7,7 +7,7 @@ interface Problem {
   _id: string;
   title: string;
   slug: string;
-  difficulty: "easy" | "medium" | "hard";
+  difficulty: "Easy" | "Medium" | "Hard";
   topics: string[];
   companies: string[];
 }
@@ -19,31 +19,34 @@ export default function ProblemsPage() {
   const [difficulty, setDifficulty] = useState("all");
   const [topic, setTopic] = useState("all");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     const token = localStorage.getItem("cr_token");
     if (!token) { router.push("/login"); return; }
 
     fetch("http://localhost:5000/api/problems", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        setProblems(data.problems);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+  headers: { Authorization: `Bearer ${token}` },
+})
+  .then(async (res) => {
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message || "Failed to load problems");
+    setProblems(Array.isArray(data.problems) ? data.problems : []);
+  })
+  .catch((e) => setError(e.message || "Cannot reach server"))
+  .finally(() => setLoading(false));
   }, [router]);
 
   const difficultyColor = (d: string) => {
-    if (d === "easy") return "#28d4b8";
-    if (d === "medium") return "#e8a020";
-    return "#e060a0";
-  };
+  const x = d.toLowerCase();
+  if (x === "easy") return "#28d4b8";
+  if (x === "medium") return "#e8a020";
+  return "#e060a0";
+};
 
   const filtered = problems.filter((p) => {
     const matchSearch = p.title.toLowerCase().includes(search.toLowerCase());
-    const matchDiff = difficulty === "all" || p.difficulty === difficulty;
+    const matchDiff = difficulty === "all" || p.difficulty.toLowerCase() === difficulty;
     const matchTopic = topic === "all" || p.topics.includes(topic);
     return matchSearch && matchDiff && matchTopic;
   });
@@ -173,7 +176,7 @@ export default function ProblemsPage() {
           {/* Empty */}
           {!loading && filtered.length === 0 && (
             <div style={{ padding: "40px", textAlign: "center", color: "#3a2e58", fontSize: "13px" }}>
-              {problems.length === 0 ? "No problems yet — admin needs to add some" : "No problems match your filters"}
+              {error || (problems.length === 0 ? "No problems yet — admin needs to add some" : "No problems match your filters")}
             </div>
           )}
 

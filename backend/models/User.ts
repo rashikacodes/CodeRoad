@@ -5,6 +5,7 @@ export interface IUser extends Document {
   email: string;
   passwordHash: string;
   role: "student" | "admin";
+  goal: "placement" | "mastery";
   avatar?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -26,6 +27,7 @@ const userSchema = new Schema<IUser>(
       enum: ["student", "admin"],
       default: "student",
     },
+    goal: { type: String, enum: ["placement", "mastery"], default: "placement" },
     avatar: { type: String },
   },
   { timestamps: true }
