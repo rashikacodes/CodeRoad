@@ -83,5 +83,28 @@
       "level": 4,
       "content": "Use a hash set to record visited numbers and check membership in O(1) average time."
     }
+  ],
+  "expectedComplexity": "O(n) time, O(n) space",
+  "failureHints": [
+    {
+      "tag": "min-size",
+      "concept": "Single-element input",
+      "question": "What should your code return when the array has only one element?"
+    },
+    {
+      "tag": "duplicates",
+      "concept": "Multiple repeats",
+      "question": "Does your check still work when duplicates appear adjacent or more than twice?"
+    },
+    {
+      "tag": "negatives",
+      "concept": "Negative values",
+      "question": "Does your lookup structure handle negative numbers as well as non-negative ones?"
+    },
+    {
+      "tag": "large-values",
+      "concept": "Large value range",
+      "question": "Are you assuming values fit in a small fixed-size array instead of handling the full constraint range?"
+    }
   ]
 }

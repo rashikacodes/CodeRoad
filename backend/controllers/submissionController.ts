@@ -5,13 +5,16 @@ import { Problem } from "../models/Problem";
 import { HintSession } from "../models/HintSession";
 import { ICaseResult, ISubmission, Submission } from "../models/Submission";
 import { createSubmissionSchema } from "../schemas/submissionSchema";
+import { Analysis, analyzeSubmission } from "../analysis/analyzeSubmission";
 
-interface PublicCaseResult {
+export interface PublicCaseResult {
   index: number;
   kind: "visible" | "hidden";
   passed: boolean;
   verdict: ICaseResult["verdict"];
   timeMs: number;
+  exitCode?: number | null;
+  stderr?: string;
   tag?: string;
   input?: string;
   expected?: string;
@@ -37,6 +40,7 @@ interface PublicSubmission {
   finishedAt?: Date;
   code?: string;
   caseResults?: PublicCaseResult[];
+  analysis?: Analysis;
 }
 
 function toPublicCaseResult(c: ICaseResult): PublicCaseResult {
@@ -47,6 +51,8 @@ function toPublicCaseResult(c: ICaseResult): PublicCaseResult {
       passed: c.passed,
       verdict: c.verdict,
       timeMs: c.timeMs,
+      ...(c.exitCode !== undefined ? { exitCode: c.exitCode } : {}),
+      ...(c.stderr !== undefined ? { stderr: c.stderr } : {}),
       ...(c.tag ? { tag: c.tag } : {}),
       ...(c.input !== undefined ? { input: c.input } : {}),
       ...(c.expected !== undefined ? { expected: c.expected } : {}),
@@ -60,6 +66,7 @@ function toPublicCaseResult(c: ICaseResult): PublicCaseResult {
     passed: c.passed,
     verdict: c.verdict,
     timeMs: c.timeMs,
+    ...(c.exitCode !== undefined ? { exitCode: c.exitCode } : {}),
     ...(!c.passed && c.tag ? { tag: c.tag } : {}),
   };
 }
@@ -216,9 +223,43 @@ export async function getSubmissionById(
     return;
   }
 
-  res.json(
-    toPublicSubmission(submission, { includeCode: true, includeCases: true })
-  );
+  const pub = toPublicSubmission(submission, {
+    includeCode: true,
+    includeCases: true,
+  });
+
+  if (submission.status === "done") {
+    const problem = await Problem.findById(submission.problem)
+      .select(
+        "failureHints expectedComplexity timeLimit memoryLimit constraints hintLadder"
+      )
+      .lean();
+    if (problem) {
+      pub.analysis = analyzeSubmission({
+        submission: {
+          verdict: pub.verdict,
+          mode: pub.mode,
+          attempt: pub.attempt,
+          hintsUsed: pub.hintsUsed,
+          compileOutput: pub.compileOutput,
+          failedTag: pub.failedTag,
+          passedCount: pub.passedCount,
+          totalCount: pub.totalCount,
+          caseResults: pub.caseResults ?? [],
+        },
+        problem: {
+          timeLimit: problem.timeLimit,
+          memoryLimit: problem.memoryLimit,
+          constraints: problem.constraints,
+          failureHints: problem.failureHints ?? [],
+          expectedComplexity: problem.expectedComplexity,
+          hintCount: problem.hintLadder?.length ?? 0,
+        },
+      });
+    }
+  }
+
+  res.json(pub);
 }
 
 export async function listSubmissions(

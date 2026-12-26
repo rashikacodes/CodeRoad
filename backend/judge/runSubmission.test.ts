@@ -49,7 +49,11 @@ const sampleTests: TestSpec[] = [
 test("runSubmission: all pass -> accepted", async () => {
   let disposed = false;
   const runner = makeStubRunner({
-    outputs: [{ stdout: "3" }, { stdout: "-3" }, { stdout: "0" }],
+    outputs: [
+      { stdout: "3", stderrTail: "vis-warn", exitCode: 0 },
+      { stdout: "-3", stderrTail: "hid-secret", exitCode: 0 },
+      { stdout: "0", stderrTail: "hid-secret-2", exitCode: 0 },
+    ],
     onDispose: () => {
       disposed = true;
     },
@@ -70,6 +74,10 @@ test("runSubmission: all pass -> accepted", async () => {
   assert.equal(res.failedTag, undefined);
   assert.equal(disposed, true);
   assert.equal(res.caseResults[0].input, "1 2");
+  assert.equal(res.caseResults[0].exitCode, 0);
+  assert.equal(res.caseResults[0].stderr, "vis-warn");
+  assert.equal(res.caseResults[1].exitCode, 0);
+  assert.equal(res.caseResults[1].stderr, undefined);
   assert.equal(res.caseResults[1].input, undefined);
   assert.equal(res.caseResults[1].expected, undefined);
   assert.equal(res.caseResults[1].actual, undefined);
@@ -104,7 +112,11 @@ test("runSubmission: compile error", async () => {
 test("runSubmission: submit mode stops at first failure and sets failedTag for hidden case", async () => {
   const ranIndices: number[] = [];
   const runner = makeStubRunner({
-    outputs: [{ stdout: "3" }, { stdout: "999" }, { stdout: "0" }],
+    outputs: [
+      { stdout: "3", exitCode: 0 },
+      { stdout: "999", stderrTail: "hidden-stderr", exitCode: 139 },
+      { stdout: "0" },
+    ],
     onRunTest: (i) => ranIndices.push(i),
   });
 
@@ -118,13 +130,15 @@ test("runSubmission: submit mode stops at first failure and sets failedTag for h
   });
 
   assert.deepEqual(ranIndices, [0, 1]);
-  assert.equal(res.verdict, "wrong_answer");
+  assert.equal(res.verdict, "runtime_error");
   assert.equal(res.passedCount, 1);
   assert.equal(res.totalCount, 3);
   assert.equal(res.failedTag, "negatives");
   assert.equal(res.caseResults.length, 2);
   assert.equal(res.caseResults[1].kind, "hidden");
   assert.equal(res.caseResults[1].tag, "negatives");
+  assert.equal(res.caseResults[1].exitCode, 139);
+  assert.equal(res.caseResults[1].stderr, undefined);
   assert.equal(res.caseResults[1].input, undefined);
   assert.equal(res.caseResults[1].expected, undefined);
   assert.equal(res.caseResults[1].actual, undefined);

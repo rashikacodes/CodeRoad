@@ -17,6 +17,12 @@ export interface IHint {
   content: string;
 }
 
+export interface IFailureHint {
+  tag: string;
+  concept: string;
+  question: string;
+}
+
 export interface IProblem extends Document {
   title: string;
   slug: string;
@@ -33,6 +39,8 @@ export interface IProblem extends Document {
   visibleTestCases: ITestCase[];
   hiddenTestCases: ITestCase[];
   hintLadder: IHint[];
+  failureHints: IFailureHint[];
+  expectedComplexity?: string;
   editorial?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -104,6 +112,19 @@ const problemSchema = new Schema<IProblem>(
         content: { type: String, required: true },
       },
     ],
+
+    failureHints: {
+      type: [
+        {
+          tag: { type: String, required: true },
+          concept: { type: String, required: true },
+          question: { type: String, required: true },
+        },
+      ],
+      default: [],
+    },
+
+    expectedComplexity: { type: String },
 
     editorial: { type: String }, 
   },

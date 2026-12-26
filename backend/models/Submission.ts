@@ -25,6 +25,8 @@ export interface ICaseResult {
   passed: boolean;
   verdict: TestCaseVerdict;
   timeMs: number;
+  exitCode?: number | null;
+  stderr?: string;
   tag?: string;
   input?: string;
   expected?: string;
@@ -72,6 +74,8 @@ const caseResultSchema = new Schema<ICaseResult>(
       required: true,
     },
     timeMs: { type: Number, required: true },
+    exitCode: { type: Number },
+    stderr: { type: String },
     tag: { type: String },
     input: { type: String },
     expected: { type: String },

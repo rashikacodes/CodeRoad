@@ -70,7 +70,9 @@ export async function getProblemBySlug(req: Request, res: Response): Promise<voi
   try {
     const { slug } = req.params;
 
-    const problem = await Problem.findOne({ slug }).select("-hiddenTestCases -editorial");
+    const problem = await Problem.findOne({ slug }).select(
+      "-hiddenTestCases -editorial -failureHints -expectedComplexity"
+    );
     if (!problem) {
       res.status(404).json({ message: "Problem not found" });
       return;

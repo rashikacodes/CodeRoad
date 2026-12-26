@@ -17,6 +17,12 @@ const hintSchema = z.object({
   content: z.string().min(1, "Hint content is required"),
 });
 
+const failureHintSchema = z.object({
+  tag: z.string().min(1, "Tag is required"),
+  concept: z.string().min(1, "Concept is required"),
+  question: z.string().min(1, "Question is required"),
+});
+
 export const createProblemSchema = z.object({
   title: z.string().min(3, "Title must be at least 3 characters"),
 
@@ -62,6 +68,10 @@ export const createProblemSchema = z.object({
   hintLadder: z
     .array(hintSchema)
     .min(1, "At least one hint is required"),
+
+  failureHints: z.array(failureHintSchema).optional().default([]),
+
+  expectedComplexity: z.string().optional(),
 
   editorial: z.string().optional(),
 });

@@ -83,5 +83,28 @@
       "level": 4,
       "content": "Use a hash map from value to index for O(1) average complement lookups in a single pass."
     }
+  ],
+  "expectedComplexity": "O(n) time, O(n) space",
+  "failureHints": [
+    {
+      "tag": "duplicates",
+      "concept": "Repeated values",
+      "question": "If the same number appears twice and sums to target, does your code avoid pairing an element with itself?"
+    },
+    {
+      "tag": "negatives",
+      "concept": "Negative values",
+      "question": "What happens to your logic when array values or the target are negative?"
+    },
+    {
+      "tag": "min-size",
+      "concept": "Minimum input size",
+      "question": "Does your loop handle an array of length 2 without skipping a valid pair?"
+    },
+    {
+      "tag": "large-values",
+      "concept": "Integer range",
+      "question": "Could adding two large numbers overflow a 32-bit integer?"
+    }
   ]
 }

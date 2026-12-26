@@ -83,5 +83,28 @@
       "level": 4,
       "content": "Use Kadane's algorithm (1D dynamic programming in O(n) time and O(1) space)."
     }
+  ],
+  "expectedComplexity": "O(n) time, O(1) space",
+  "failureHints": [
+    {
+      "tag": "negatives",
+      "concept": "All-negative arrays",
+      "question": "What happens if every element in the array is negative—can the maximum non-empty subarray sum be negative?"
+    },
+    {
+      "tag": "min-size",
+      "concept": "Single-element input",
+      "question": "Does your initialization still hold when the array has only one element?"
+    },
+    {
+      "tag": "duplicates",
+      "concept": "Zero and repeated sums",
+      "question": "What should the answer be when all elements are zero?"
+    },
+    {
+      "tag": "large-values",
+      "concept": "Sum range",
+      "question": "Could the running subarray sum exceed the range of the type you chose?"
+    }
   ]
 }

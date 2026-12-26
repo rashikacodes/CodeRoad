@@ -92,6 +92,8 @@ export async function runSubmission(input: EvalInput): Promise<EvalOutput> {
           passed,
           verdict,
           timeMs: runResult.timeMs,
+          exitCode: runResult.exitCode,
+          stderr: runResult.stderrTail.slice(-500),
           ...(test.tag ? { tag: test.tag } : {}),
           input: test.input.slice(0, 2000),
           expected: test.expectedOutput.slice(0, 2000),
@@ -104,6 +106,7 @@ export async function runSubmission(input: EvalInput): Promise<EvalOutput> {
           passed,
           verdict,
           timeMs: runResult.timeMs,
+          exitCode: runResult.exitCode,
           ...(!passed && test.tag ? { tag: test.tag } : {}),
         });
       }

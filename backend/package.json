@@ -9,7 +9,7 @@
     "start": "node dist/index.js",
     "seed": "ts-node --transpile-only scripts/seed.ts",
     "worker": "ts-node-dev --respawn --transpile-only judge/worker.ts",
-    "test": "ts-node --transpile-only judge/evaluate.test.ts && ts-node --transpile-only judge/runSubmission.test.ts",
+    "test": "ts-node --transpile-only judge/evaluate.test.ts && ts-node --transpile-only judge/runSubmission.test.ts && ts-node --transpile-only analysis/analyzeSubmission.test.ts",
     "judge:build": "docker build -t coderoad-judge-cpp:1 judge/docker",
     "judge:try": "ts-node --transpile-only judge/try.ts",
     "test:sandbox": "ts-node --transpile-only judge/sandbox.test.ts"
