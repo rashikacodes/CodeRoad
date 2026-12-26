@@ -51,6 +51,19 @@ interface CaseResult {
   actual?: string;
 }
 
+interface Analysis {
+  category: string;
+  tone: "success" | "failure" | "warning";
+  title: string;
+  summary: string;
+  concept?: string;
+  questions: string[];
+  location?: { line: number; column?: number };
+  signal?: "SIGSEGV" | "SIGFPE" | "SIGABRT" | "OTHER";
+  reveal?: string;
+  nextHintAvailable: boolean;
+}
+
 interface SubmissionResult {
   _id: string;
   mode: "run" | "submit";
@@ -66,6 +79,7 @@ interface SubmissionResult {
   createdAt: string;
   code?: string;
   caseResults?: CaseResult[];
+  analysis?: Analysis;
 }
 
 const VERDICT_LABELS: Record<SubmissionVerdict, string> = {
@@ -83,6 +97,12 @@ const VERDICT_LABELS: Record<SubmissionVerdict, string> = {
 function verdictColor(v: SubmissionVerdict): string {
   if (v === "accepted") return "#28d4b8";
   if (v === "compile_error") return "#e8a020";
+  return "#e060a0";
+}
+
+function toneColor(tone: Analysis["tone"]): string {
+  if (tone === "success") return "#28d4b8";
+  if (tone === "warning") return "#e8a020";
   return "#e060a0";
 }
 
@@ -112,8 +132,10 @@ export default function ProblemPage() {
   const [submitError, setSubmitError] = useState("");
   const [submissions, setSubmissions] = useState<SubmissionResult[]>([]);
   const [submissionsLoading, setSubmissionsLoading] = useState(false);
+  const [showCompilerOutput, setShowCompilerOutput] = useState(false);
 
   const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const editorRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Hint drawer
   const [hintOpen, setHintOpen] = useState(false);
@@ -261,6 +283,7 @@ async function revealNextHint() {
     setBottomTab("results");
     setSubmitError("");
     setSubmissionResult(null);
+    setShowCompilerOutput(false);
 
     try {
       const created = await apiFetch<{ submissionId: string; status: string }>(
@@ -528,6 +551,7 @@ async function revealNextHint() {
 
           {/* Code textarea */}
           <textarea
+            ref={editorRef}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             spellCheck={false}
@@ -601,7 +625,7 @@ async function revealNextHint() {
               ))}
             </div>
 
-            <div style={{ padding: "10px 14px", minHeight: "60px", maxHeight: "180px", overflow: "auto" }}>
+            <div style={{ padding: "10px 14px", minHeight: "80px", maxHeight: "36vh", overflow: "auto" }}>
               {inFlightMode !== null && (
                 <div style={{ fontSize: "12px", color: "#6a5888" }}>
                   {inFlightMode === "run" ? "Running..." : "Judging..."}
@@ -626,27 +650,145 @@ async function revealNextHint() {
                     </span>
                   </div>
 
-                  {submissionResult.verdict === "compile_error" && (
-                    <pre
+                  {submissionResult.analysis && (
+                    <div
                       style={{
-                        background: "#06040c",
+                        background: "#0a0810",
                         border: "1px solid #1e1438",
-                        borderRadius: "6px",
-                        padding: "8px 10px",
-                        fontFamily: "monospace",
-                        fontSize: "11px",
-                        color: "#e8a020",
-                        maxHeight: "100px",
-                        overflow: "auto",
-                        whiteSpace: "pre-wrap",
-                        margin: 0,
+                        borderLeft: `3px solid ${toneColor(submissionResult.analysis.tone)}`,
+                        borderRadius: "8px",
+                        padding: "10px 12px",
+                        marginBottom: "10px",
                       }}
                     >
-                      {submissionResult.compileOutput || "Compilation failed"}
-                    </pre>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "6px", flexWrap: "wrap" }}>
+                        <span style={{ fontSize: "10px", textTransform: "uppercase", letterSpacing: "0.06em", fontWeight: 700, color: toneColor(submissionResult.analysis.tone) }}>
+                          {submissionResult.analysis.tone === "success" ? "Nice work" : "Why this happened"}
+                        </span>
+                        <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                          {submissionResult.analysis.location && (
+                            <span style={{ fontSize: "10px", padding: "2px 7px", borderRadius: "20px", background: "#1a0e00", color: "#e8a020", border: "1px solid #e8a020" }}>
+                              Line {submissionResult.analysis.location.line}
+                            </span>
+                          )}
+                          {submissionResult.analysis.concept && (
+                            <span style={{ fontSize: "10px", padding: "2px 7px", borderRadius: "20px", background: "#1e1438", color: "#c4b0f0", border: "1px solid #7c5fe0" }}>
+                              {submissionResult.analysis.concept}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div style={{ fontSize: "13px", fontWeight: 700, color: "#e0daf0", marginBottom: "4px" }}>
+                        {submissionResult.analysis.title}
+                      </div>
+                      <div style={{ fontSize: "12px", color: "#8878c0", lineHeight: "1.6", marginBottom: "8px" }}>
+                        {submissionResult.analysis.summary}
+                      </div>
+
+                      {submissionResult.analysis.questions.length > 0 && (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginBottom: "8px" }}>
+                          {submissionResult.analysis.questions.map((q, idx) => (
+                            <div key={idx} style={{ fontSize: "12px", color: "#c4b0f0", display: "flex", gap: "6px" }}>
+                              <span style={{ color: "#6a5888", fontWeight: 700 }}>?</span>
+                              <span>{q}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {submissionResult.analysis.reveal && (
+                        <div style={{ border: "1px solid #1e1438", borderRadius: "6px", padding: "6px 10px", marginBottom: "8px", background: "#06040c" }}>
+                          <div style={{ fontSize: "10px", color: "#6a5888", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "2px" }}>
+                            More detail
+                          </div>
+                          <div style={{ fontSize: "11px", color: "#c4b0f0" }}>
+                            {submissionResult.analysis.reveal}
+                          </div>
+                        </div>
+                      )}
+
+                      <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
+                        {submissionResult.analysis.nextHintAvailable && (
+                          <button
+                            onClick={() => {
+                              setHintOpen(true);
+                              setHintError("");
+                              if (hintsLoaded) {
+                                void revealNextHint();
+                              }
+                            }}
+                            disabled={!hintsLoaded || hintLoading}
+                            style={{
+                              fontSize: "11px",
+                              padding: "4px 10px",
+                              borderRadius: "6px",
+                              border: "1px solid #7c5fe0",
+                              background: "#1e1438",
+                              color: "#c4b0f0",
+                              cursor: hintsLoaded ? "pointer" : "not-allowed",
+                              opacity: hintsLoaded ? 1 : 0.5,
+                              fontWeight: 600,
+                            }}
+                          >
+                            💡 Reveal next hint
+                          </button>
+                        )}
+                        <button
+                          onClick={() => editorRef.current?.focus()}
+                          style={{
+                            fontSize: "11px",
+                            padding: "4px 10px",
+                            borderRadius: "6px",
+                            border: "1px solid #2e2248",
+                            background: "transparent",
+                            color: "#c4b0f0",
+                            cursor: "pointer",
+                          }}
+                        >
+                          Try again
+                        </button>
+                        {submissionResult.verdict === "compile_error" && submissionResult.compileOutput && (
+                          <button
+                            onClick={() => setShowCompilerOutput((v) => !v)}
+                            style={{
+                              fontSize: "11px",
+                              padding: "4px 10px",
+                              borderRadius: "6px",
+                              border: "1px solid #2e2248",
+                              background: "transparent",
+                              color: "#e8a020",
+                              cursor: "pointer",
+                            }}
+                          >
+                            {showCompilerOutput ? "Hide compiler output" : "Show compiler output"}
+                          </button>
+                        )}
+                      </div>
+
+                      {submissionResult.verdict === "compile_error" && showCompilerOutput && submissionResult.compileOutput && (
+                        <pre
+                          style={{
+                            background: "#06040c",
+                            border: "1px solid #1e1438",
+                            borderRadius: "6px",
+                            padding: "8px 10px",
+                            fontFamily: "monospace",
+                            fontSize: "11px",
+                            color: "#e8a020",
+                            maxHeight: "100px",
+                            overflow: "auto",
+                            whiteSpace: "pre-wrap",
+                            margin: "8px 0 0",
+                          }}
+                        >
+                          {submissionResult.compileOutput}
+                        </pre>
+                      )}
+                    </div>
                   )}
 
-                  {submissionResult.verdict === "internal_error" && (
+                  {submissionResult.verdict === "internal_error" && !submissionResult.analysis && (
                     <div style={{ fontSize: "12px", color: "#e060a0" }}>
                       Something went wrong on our side. Try again.
                     </div>
