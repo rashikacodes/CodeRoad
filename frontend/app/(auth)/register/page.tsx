@@ -1,10 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
+import { apiFetch } from "@/lib/api";
+import { getToken, setSession, User } from "@/lib/auth";
 
 export default function RegisterPage() {
+  const router = useRouter();
   // 1. ADD YOUR STATE HERE
   const [name, setName] = useState("");
   const [email,setEmail]=useState("");
@@ -13,7 +17,11 @@ export default function RegisterPage() {
   const [loading,setLoading]=useState(false);
 const [error,setError]=useState("");
 
-  // ... rest of state
+  useEffect(() => {
+    if (getToken()) {
+      router.push("/dashboard");
+    }
+  }, [router]);
 
   // 2. WRITE handleSubmit HERE
   async function handleSubmit(e: React.FormEvent) {
@@ -22,24 +30,15 @@ const [error,setError]=useState("");
     setError("");
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/register", {
+      const data = await apiFetch<{ token: string; user: User }>("/api/auth/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name ,email, password ,goal  }),
+        body: JSON.stringify({ name, email, password, goal }),
       });
 
-      const data = await res.json();
-
-      if (!res.ok) {
-        setError(data.message || "Register failed");
-        return;
-      }
-
-      localStorage.setItem("cr_token", data.token);
-      localStorage.setItem("cr_user", JSON.stringify(data.user));
-      window.location.href = "/dashboard";
-    } catch {
-      setError("Cannot reach server. Is backend running?");
+      setSession(data.token, data.user);
+      router.push("/dashboard");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Register failed");
     } finally {
       setLoading(false);
     }

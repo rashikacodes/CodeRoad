@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import Link from "next/link"
+import Link from "next/link";
+import { apiFetch } from "@/lib/api";
+import { getToken } from "@/lib/auth";
 interface Example {
   input: string;
   output: string;
@@ -76,23 +78,12 @@ const diffBg = (d: string) => {
 };
 
   useEffect(() => {
-  const token = localStorage.getItem("cr_token");
+  const token = getToken();
   if (!token) { router.push("/login"); return; }
 
-  fetch(`http://localhost:5000/api/problems/${slug}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-    .then(async (res) => {
-      const data = await res.json();
-      console.log("API response:", res.status, data);
-
-      if (!res.ok) {
-        setProblem(null);
-        return;
-      }
-
-      // unwrap if the backend wraps the problem
-      const p = data.problem ?? data.data ?? data;
+  apiFetch<{ problem?: Problem; data?: Problem }>(`/api/problems/${slug}`)
+    .then((data) => {
+      const p = (data.problem ?? data.data ?? data) as Problem;
 
       setProblem({
         ...p,
@@ -113,15 +104,11 @@ const problemSlug = problem?.slug;
 
 useEffect(() => {
   if (!problemSlug) return;
-  const token = localStorage.getItem("cr_token");
-  if (!token) return;
-  fetch(`http://localhost:5000/api/problems/${problemSlug}/hints`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-    .then((res) => res.json())
+  if (!getToken()) return;
+  apiFetch<{ hints?: { content: string }[] }>(`/api/problems/${problemSlug}/hints`)
     .then((data) => {
       if (Array.isArray(data.hints)) {
-        setHints(data.hints.map((h: { content: string }) => h.content));
+        setHints(data.hints.map((h) => h.content));
         setCurrentHint(Math.max(data.hints.length - 1, 0));
         setHintsLoaded(true);
       }
@@ -130,25 +117,19 @@ useEffect(() => {
 }, [problemSlug]);
 
 async function revealNextHint() {
-  const token = localStorage.getItem("cr_token");
-  if (!token || !problem) return;
+  if (!getToken() || !problem) return;
   setHintLoading(true);
   setHintError("");
   try {
-    const res = await fetch(`http://localhost:5000/api/problems/${problem.slug}/hints/next`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setHintError(data.message || "Could not load hint");
-      return;
-    }
+    const data = await apiFetch<{ hint: { level: number; content: string }; revealed: number; total: number }>(
+      `/api/problems/${problem.slug}/hints/next`,
+      { method: "POST" }
+    );
     const nextIndex = hints.length;
     setHints((h) => [...h, data.hint.content]);
     setCurrentHint(nextIndex);
-  } catch {
-    setHintError("Cannot reach server");
+  } catch (err) {
+    setHintError(err instanceof Error ? err.message : "Could not load hint");
   } finally {
     setHintLoading(false);
   }
