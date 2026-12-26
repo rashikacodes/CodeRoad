@@ -1,0 +1,87 @@
+{
+  "title": "Two Sum",
+  "slug": "two-sum",
+  "description": "Given an integer array nums and an integer target, return the 0-based indices of the two distinct elements that add up to target.\n\nInput format:\n- Line 1: two integers n and target\n- Line 2: n space-separated integers representing nums\n\nOutput format:\n- Two 0-based indices separated by a single space, with the smaller index first.",
+  "difficulty": "Easy",
+  "topics": ["Arrays", "Hash Map"],
+  "companies": ["Google", "Amazon", "Meta", "Microsoft"],
+  "constraints": "2 <= n <= 10^5\n-10^9 <= nums[i] <= 10^9\n-10^9 <= target <= 10^9\nExactly one valid pair of indices exists.",
+  "examples": [
+    {
+      "input": "4 9\n2 7 11 15",
+      "output": "0 1",
+      "explanation": "nums[0] + nums[1] = 2 + 7 = 9."
+    },
+    {
+      "input": "3 6\n3 2 4",
+      "output": "1 2",
+      "explanation": "nums[1] + nums[2] = 2 + 4 = 6."
+    }
+  ],
+  "starterCode": "#include <iostream>\n#include <vector>\n#include <unordered_map>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long target;\n    if (!(cin >> n >> target)) return 0;\n\n    vector<long long> nums(n);\n    for (int i = 0; i < n; i++) cin >> nums[i];\n\n    // Write your solution here and print \"i j\" (i < j)\n\n    return 0;\n}\n",
+  "supportedLanguages": ["cpp"],
+  "timeLimit": 1000,
+  "memoryLimit": 256,
+  "visibleTestCases": [
+    {
+      "input": "4 9\n2 7 11 15",
+      "expectedOutput": "0 1",
+      "tag": "basic"
+    },
+    {
+      "input": "3 6\n3 2 4",
+      "expectedOutput": "1 2",
+      "tag": "basic"
+    }
+  ],
+  "hiddenTestCases": [
+    {
+      "input": "2 6\n3 3",
+      "expectedOutput": "0 1",
+      "tag": "duplicates"
+    },
+    {
+      "input": "4 -8\n-1 -2 -3 -5",
+      "expectedOutput": "2 3",
+      "tag": "negatives"
+    },
+    {
+      "input": "5 0\n-3 4 3 90 1",
+      "expectedOutput": "0 2",
+      "tag": "negatives"
+    },
+    {
+      "input": "2 100\n40 60",
+      "expectedOutput": "0 1",
+      "tag": "min-size"
+    },
+    {
+      "input": "6 10\n1 5 2 8 3 4",
+      "expectedOutput": "2 3",
+      "tag": "basic"
+    },
+    {
+      "input": "10 1999999999\n1 2 3 4 5 6 7 8 999999999 1000000000",
+      "expectedOutput": "8 9",
+      "tag": "large-values"
+    }
+  ],
+  "hintLadder": [
+    {
+      "level": 1,
+      "content": "For each element, what exact value would you need to find elsewhere in the array to reach the target?"
+    },
+    {
+      "level": 2,
+      "content": "Checking every pair takes O(n^2) time. Can you remember the elements you have already visited so you don't scan the array again?"
+    },
+    {
+      "level": 3,
+      "content": "As you iterate from left to right, store each number along with its index, and check whether the complement has already been seen."
+    },
+    {
+      "level": 4,
+      "content": "Use a hash map from value to index for O(1) average complement lookups in a single pass."
+    }
+  ]
+}

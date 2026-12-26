@@ -9,6 +9,7 @@ export interface IExample {
 export interface ITestCase {
   input: string;
   expectedOutput: string;
+  tag?: string;
 }
 
 export interface IHint {
@@ -85,6 +86,7 @@ const problemSchema = new Schema<IProblem>(
       {
         input: { type: String, required: true },
         expectedOutput: { type: String, required: true },
+        tag: { type: String },
       },
     ],
 
@@ -92,6 +94,7 @@ const problemSchema = new Schema<IProblem>(
       {
         input: { type: String, required: true },
         expectedOutput: { type: String, required: true },
+        tag: { type: String },
       },
     ],
 

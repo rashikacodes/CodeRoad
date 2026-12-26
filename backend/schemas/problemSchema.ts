@@ -9,6 +9,7 @@ const exampleSchema = z.object({
 const testCaseSchema = z.object({
   input: z.string().min(1, "Test case input is required"),
   expectedOutput: z.string().min(1, "Expected output is required"),
+  tag: z.string().optional(),
 });
 
 const hintSchema = z.object({
