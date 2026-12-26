@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
@@ -23,15 +23,78 @@ interface Problem {
   description: string;
   examples: Example[];
   constraints: string;
+  starterCode: string;
   hintCount: number;
   visibleTestCases: { input: string; expectedOutput: string }[];
 }
 
-interface TestResult {
+type SubmissionVerdict =
+  | "pending"
+  | "accepted"
+  | "wrong_answer"
+  | "runtime_error"
+  | "time_limit_exceeded"
+  | "memory_limit_exceeded"
+  | "output_limit_exceeded"
+  | "compile_error"
+  | "internal_error";
+
+interface CaseResult {
+  index: number;
+  kind: "visible" | "hidden";
   passed: boolean;
-  input: string;
-  expected: string;
-  got?: string;
+  verdict: SubmissionVerdict;
+  timeMs: number;
+  tag?: string;
+  input?: string;
+  expected?: string;
+  actual?: string;
+}
+
+interface SubmissionResult {
+  _id: string;
+  mode: "run" | "submit";
+  status: "queued" | "running" | "done";
+  verdict: SubmissionVerdict;
+  passedCount: number;
+  totalCount: number;
+  runtimeMs: number;
+  hintsUsed: number;
+  attempt?: number;
+  failedTag?: string;
+  compileOutput?: string;
+  createdAt: string;
+  code?: string;
+  caseResults?: CaseResult[];
+}
+
+const VERDICT_LABELS: Record<SubmissionVerdict, string> = {
+  pending: "Pending",
+  accepted: "Accepted",
+  wrong_answer: "Wrong Answer",
+  runtime_error: "Runtime Error",
+  time_limit_exceeded: "Time Limit Exceeded",
+  memory_limit_exceeded: "Memory Limit Exceeded",
+  output_limit_exceeded: "Output Limit Exceeded",
+  compile_error: "Compile Error",
+  internal_error: "Internal Error",
+};
+
+function verdictColor(v: SubmissionVerdict): string {
+  if (v === "accepted") return "#28d4b8";
+  if (v === "compile_error") return "#e8a020";
+  return "#e060a0";
+}
+
+function formatRelativeTime(iso: string): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return "just now";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
 }
 
 export default function ProblemPage() {
@@ -41,19 +104,16 @@ export default function ProblemPage() {
 
   const [problem, setProblem] = useState<Problem | null>(null);
   const [loading, setLoading] = useState(true);
-  const [code, setCode] = useState(`#include <bits/stdc++.h>
-using namespace std;
-
-class Solution {
-public:
-    // write your solution here
-
-};`);
+  const [code, setCode] = useState("");
   const [activeTab, setActiveTab] = useState<"problem" | "submissions">("problem");
   const [bottomTab, setBottomTab] = useState<"results" | "console">("results");
-  const [submitting, setSubmitting] = useState(false);
-  const [results, setResults] = useState<TestResult[] | null>(null);
-  const [verdict, setVerdict] = useState<"accepted" | "wrong" | null>(null);
+  const [inFlightMode, setInFlightMode] = useState<"run" | "submit" | null>(null);
+  const [submissionResult, setSubmissionResult] = useState<SubmissionResult | null>(null);
+  const [submitError, setSubmitError] = useState("");
+  const [submissions, setSubmissions] = useState<SubmissionResult[]>([]);
+  const [submissionsLoading, setSubmissionsLoading] = useState(false);
+
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Hint drawer
   const [hintOpen, setHintOpen] = useState(false);
@@ -85,14 +145,19 @@ const diffBg = (d: string) => {
     .then((data) => {
       const p = (data.problem ?? data.data ?? data) as Problem;
 
-      setProblem({
+      const normalized: Problem = {
         ...p,
         topics: Array.isArray(p.topics) ? p.topics : [],
         companies: Array.isArray(p.companies) ? p.companies : [],
         examples: Array.isArray(p.examples) ? p.examples : [],
+        starterCode: typeof p.starterCode === "string" ? p.starterCode : "",
         hintCount: typeof p.hintCount === "number" ? p.hintCount : 0,
         visibleTestCases: Array.isArray(p.visibleTestCases) ? p.visibleTestCases : [],
-      });
+      };
+      setProblem(normalized);
+
+      const draft = window.localStorage.getItem(`cr_draft_${normalized.slug}`);
+      setCode(draft !== null ? draft : normalized.starterCode);
     })
     .catch((error) => {
       console.error("Failed to fetch problem:", error);
@@ -101,6 +166,56 @@ const diffBg = (d: string) => {
     .finally(() => setLoading(false));
 }, [slug, router]);
 const problemSlug = problem?.slug;
+
+useEffect(() => {
+  if (!problemSlug) return;
+  const timer = setTimeout(() => {
+    window.localStorage.setItem(`cr_draft_${problemSlug}`, code);
+  }, 500);
+  return () => clearTimeout(timer);
+}, [code, problemSlug]);
+
+const loadSubmissions = useCallback(async (targetSlug: string) => {
+  setSubmissionsLoading(true);
+  try {
+    const data = await apiFetch<{ submissions: SubmissionResult[] }>(
+      `/api/submissions?problem=${encodeURIComponent(targetSlug)}`
+    );
+    setSubmissions(Array.isArray(data.submissions) ? data.submissions : []);
+  } catch {
+    // Keep existing list on transient error
+  } finally {
+    setSubmissionsLoading(false);
+  }
+}, []);
+
+useEffect(() => {
+  if (!problemSlug) return;
+  let cancelled = false;
+  apiFetch<{ submissions: SubmissionResult[] }>(
+    `/api/submissions?problem=${encodeURIComponent(problemSlug)}`
+  )
+    .then((data) => {
+      if (!cancelled) {
+        setSubmissions(Array.isArray(data.submissions) ? data.submissions : []);
+      }
+    })
+    .catch(() => {
+      // Keep existing list on transient error
+    });
+  return () => {
+    cancelled = true;
+  };
+}, [problemSlug]);
+
+useEffect(() => {
+  return () => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+  };
+}, []);
 
 useEffect(() => {
   if (!problemSlug) return;
@@ -134,17 +249,94 @@ async function revealNextHint() {
     setHintLoading(false);
   }
 }
-  function handleSubmit() {
-    setSubmitting(true);
+  async function handleRunOrSubmit(mode: "run" | "submit") {
+    if (!problem || inFlightMode !== null) return;
+
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+
+    setInFlightMode(mode);
     setBottomTab("results");
-    // Mock result for now — real judge comes later
-    setTimeout(() => {
-      setResults([
-        { passed: true, input: problem?.visibleTestCases[0]?.input || "", expected: problem?.visibleTestCases[0]?.expectedOutput || "", got: problem?.visibleTestCases[0]?.expectedOutput || "" },
-      ]);
-      setVerdict("wrong");
-      setSubmitting(false);
-    }, 1200);
+    setSubmitError("");
+    setSubmissionResult(null);
+
+    try {
+      const created = await apiFetch<{ submissionId: string; status: string }>(
+        "/api/submissions",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            problemSlug: problem.slug,
+            code,
+            language: "cpp",
+            mode,
+          }),
+        }
+      );
+
+      const startedAt = Date.now();
+      pollIntervalRef.current = setInterval(async () => {
+        if (Date.now() - startedAt > 60_000) {
+          if (pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+          }
+          setSubmitError("Judging is taking too long, try again");
+          setInFlightMode(null);
+          return;
+        }
+
+        try {
+          const sub = await apiFetch<SubmissionResult>(
+            `/api/submissions/${created.submissionId}`
+          );
+          if (sub.status === "done") {
+            if (pollIntervalRef.current) {
+              clearInterval(pollIntervalRef.current);
+              pollIntervalRef.current = null;
+            }
+            setSubmissionResult(sub);
+            setInFlightMode(null);
+            if (mode === "submit") {
+              void loadSubmissions(problem.slug);
+            }
+          }
+        } catch (err) {
+          if (pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+          }
+          setSubmitError(
+            err instanceof Error ? err.message : "Failed to fetch submission status"
+          );
+          setInFlightMode(null);
+        }
+      }, 1000);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "Failed to submit code"
+      );
+      setInFlightMode(null);
+    }
+  }
+
+  async function handleLoadSubmissionCode(submissionId: string) {
+    try {
+      const sub = await apiFetch<SubmissionResult>(`/api/submissions/${submissionId}`);
+      if (typeof sub.code === "string") {
+        setCode(sub.code);
+      }
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Failed to load code");
+    }
+  }
+
+  function handleReset() {
+    if (!problem) return;
+    window.localStorage.removeItem(`cr_draft_${problem.slug}`);
+    setCode(problem.starterCode);
   }
 
   if (loading) return (
@@ -188,7 +380,7 @@ async function revealNextHint() {
             <option>Java</option>
           </select>
           <button
-            onClick={() => setCode(`#include <bits/stdc++.h>\nusing namespace std;\n\nclass Solution {\npublic:\n    // write your solution here\n\n};`)}
+            onClick={handleReset}
             style={{ fontSize: "11px", padding: "4px 10px", borderRadius: "6px", border: "1px solid #2e2248", background: "transparent", color: "#6a5888", cursor: "pointer" }}
           >
             Reset
@@ -272,7 +464,55 @@ async function revealNextHint() {
           ) : (
             <div style={{ padding: "20px" }}>
               <div style={{ fontSize: "16px", fontWeight: 700, color: "#e0daf0", marginBottom: "14px" }}>Submissions</div>
-              <div style={{ color: "#3a2e58", fontSize: "13px" }}>No submissions yet</div>
+              {submissionsLoading && (
+                <div style={{ color: "#6a5888", fontSize: "13px" }}>Loading submissions...</div>
+              )}
+              {!submissionsLoading && submissions.length === 0 && (
+                <div style={{ color: "#3a2e58", fontSize: "13px" }}>No submissions yet</div>
+              )}
+              {!submissionsLoading && submissions.length > 0 && (
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  {submissions.map((sub) => (
+                    <div
+                      key={sub._id}
+                      style={{
+                        background: "#08060f",
+                        border: "1px solid #1e1438",
+                        borderRadius: "8px",
+                        padding: "10px 12px",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: "12px", fontWeight: 700, color: verdictColor(sub.verdict) }}>
+                          {VERDICT_LABELS[sub.verdict]}
+                        </div>
+                        <div style={{ fontSize: "11px", color: "#6a5888", marginTop: "3px" }}>
+                          {sub.passedCount}/{sub.totalCount} passed · {sub.runtimeMs} ms · {sub.hintsUsed} hint{sub.hintsUsed === 1 ? "" : "s"} · {formatRelativeTime(sub.createdAt)}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => void handleLoadSubmissionCode(sub._id)}
+                        style={{
+                          fontSize: "11px",
+                          padding: "5px 10px",
+                          borderRadius: "6px",
+                          border: "1px solid #2e2248",
+                          background: "#1e1438",
+                          color: "#c4b0f0",
+                          cursor: "pointer",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        Load code
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -361,24 +601,83 @@ async function revealNextHint() {
               ))}
             </div>
 
-            <div style={{ padding: "10px 14px", minHeight: "60px", maxHeight: "120px", overflow: "auto" }}>
-              {submitting && <div style={{ fontSize: "12px", color: "#6a5888" }}>Running...</div>}
-              {!submitting && results === null && (
+            <div style={{ padding: "10px 14px", minHeight: "60px", maxHeight: "180px", overflow: "auto" }}>
+              {inFlightMode !== null && (
+                <div style={{ fontSize: "12px", color: "#6a5888" }}>
+                  {inFlightMode === "run" ? "Running..." : "Judging..."}
+                </div>
+              )}
+              {inFlightMode === null && submitError && (
+                <div style={{ fontSize: "12px", color: "#e060a0", fontWeight: 600 }}>
+                  {submitError}
+                </div>
+              )}
+              {inFlightMode === null && !submitError && submissionResult === null && (
                 <div style={{ fontSize: "12px", color: "#3a2e58" }}>Run or submit to see results</div>
               )}
-              {!submitting && results && (
+              {inFlightMode === null && submissionResult && (
                 <div>
-                  {verdict === "wrong" && (
-                    <div style={{ fontSize: "12px", color: "#e060a0", fontWeight: 700, marginBottom: "6px" }}>
-                      ❌ Wrong Answer — check the failure screen below
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" }}>
+                    <span style={{ fontSize: "12px", color: verdictColor(submissionResult.verdict), fontWeight: 700 }}>
+                      {VERDICT_LABELS[submissionResult.verdict]}
+                    </span>
+                    <span style={{ fontSize: "11px", color: "#6a5888" }}>
+                      {submissionResult.passedCount} / {submissionResult.totalCount} passed
+                    </span>
+                  </div>
+
+                  {submissionResult.verdict === "compile_error" && (
+                    <pre
+                      style={{
+                        background: "#06040c",
+                        border: "1px solid #1e1438",
+                        borderRadius: "6px",
+                        padding: "8px 10px",
+                        fontFamily: "monospace",
+                        fontSize: "11px",
+                        color: "#e8a020",
+                        maxHeight: "100px",
+                        overflow: "auto",
+                        whiteSpace: "pre-wrap",
+                        margin: 0,
+                      }}
+                    >
+                      {submissionResult.compileOutput || "Compilation failed"}
+                    </pre>
+                  )}
+
+                  {submissionResult.verdict === "internal_error" && (
+                    <div style={{ fontSize: "12px", color: "#e060a0" }}>
+                      Something went wrong on our side. Try again.
                     </div>
                   )}
-                  {results.map((r, i) => (
-                    <div key={i} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "11px", padding: "3px 0", borderBottom: "1px solid #1e1438" }}>
-                      <span style={{ color: r.passed ? "#28d4b8" : "#e060a0" }}>{r.passed ? "✓" : "✗"}</span>
-                      <span style={{ color: r.passed ? "#28d4b8" : "#e060a0" }}>Case {i + 1} {r.passed ? "passed" : "failed"}</span>
-                    </div>
-                  ))}
+
+                  {submissionResult.caseResults && submissionResult.caseResults.map((c) => {
+                    const tag = c.tag || (submissionResult.failedTag && !c.passed ? submissionResult.failedTag : undefined);
+                    return (
+                      <div key={c.index} style={{ padding: "5px 0", borderBottom: "1px solid #1e1438" }}>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "11px" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                            <span style={{ color: c.passed ? "#28d4b8" : "#e060a0" }}>{c.passed ? "✓" : "✗"}</span>
+                            <span style={{ color: c.passed ? "#28d4b8" : "#e060a0" }}>Case {c.index}</span>
+                            {!c.passed && c.kind === "hidden" && (
+                              <span style={{ color: "#8878c0" }}>
+                                Failed a hidden test{tag ? ` (category: ${tag})` : ""}
+                              </span>
+                            )}
+                          </div>
+                          <span style={{ color: "#6a5888" }}>{c.timeMs} ms</span>
+                        </div>
+                        {!c.passed && c.kind === "visible" && (
+                          <div style={{ background: "#08060f", borderLeft: "2px solid #e060a0", padding: "6px 10px", marginTop: "6px", borderRadius: "0 6px 6px 0", fontFamily: "monospace", fontSize: "11px", color: "#c4b0f0", lineHeight: "1.6" }}>
+                            <div><span style={{ color: "#6a5888" }}>Input: </span>{c.input}</div>
+                            <div><span style={{ color: "#6a5888" }}>Expected: </span>{c.expected}</div>
+                            <div><span style={{ color: "#6a5888" }}>Got: </span>{c.actual}</div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -409,17 +708,18 @@ disabled={!hintsLoaded}
             </div>
             <div style={{ display: "flex", gap: "6px" }}>
               <button
-                onClick={handleSubmit}
-                style={{ fontSize: "11px", padding: "6px 14px", borderRadius: "7px", border: "1px solid #2e2248", background: "#0a0810", color: "#e0daf0", cursor: "pointer" }}
+                onClick={() => void handleRunOrSubmit("run")}
+                disabled={inFlightMode !== null}
+                style={{ fontSize: "11px", padding: "6px 14px", borderRadius: "7px", border: "1px solid #2e2248", background: "#0a0810", color: "#e0daf0", cursor: inFlightMode !== null ? "not-allowed" : "pointer", opacity: inFlightMode !== null ? 0.5 : 1 }}
               >
-                ▷ Run
+                {inFlightMode === "run" ? "Running..." : "▷ Run"}
               </button>
               <button
-                onClick={handleSubmit}
-                disabled={submitting}
-                style={{ fontSize: "11px", padding: "6px 18px", borderRadius: "7px", border: "none", background: submitting ? "#3a2e58" : "#7c5fe0", color: "#fff", fontWeight: 800, cursor: submitting ? "not-allowed" : "pointer" }}
+                onClick={() => void handleRunOrSubmit("submit")}
+                disabled={inFlightMode !== null}
+                style={{ fontSize: "11px", padding: "6px 18px", borderRadius: "7px", border: "none", background: inFlightMode !== null ? "#3a2e58" : "#7c5fe0", color: "#fff", fontWeight: 800, cursor: inFlightMode !== null ? "not-allowed" : "pointer" }}
               >
-                {submitting ? "Judging..." : "Submit ↑"}
+                {inFlightMode === "submit" ? "Judging..." : "Submit ↑"}
               </button>
             </div>
           </div>
