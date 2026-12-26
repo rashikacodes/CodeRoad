@@ -4,19 +4,21 @@ import { env } from "./config/env";
 import { connectDB } from "./db/connect";
 import authRoutes from "./routes/authRoutes";
 import problemRoutes from "./routes/problemRoutes";
+import submissionRoutes from "./routes/submissionRoutes";
 
 
 const app = express();
 
 app.use(cors({ origin: env.webUrl, credentials: true }));
-app.use(express.json());
+app.use(express.json({ limit: "200kb" }));
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
 app.use("/api/auth", authRoutes);
-app.use("/api/problems",problemRoutes);
+app.use("/api/problems", problemRoutes);
+app.use("/api/submissions", submissionRoutes);
 
 async function start() {
   await connectDB();

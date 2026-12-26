@@ -7,7 +7,9 @@
     "dev": "ts-node-dev --respawn --transpile-only index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "seed": "ts-node --transpile-only scripts/seed.ts"
+    "seed": "ts-node --transpile-only scripts/seed.ts",
+    "worker": "ts-node-dev --respawn --transpile-only judge/worker.ts",
+    "test": "ts-node --transpile-only judge/evaluate.test.ts"
   },
   "keywords": [],
   "type": "commonjs",
