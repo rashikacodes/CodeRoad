@@ -2,15 +2,15 @@ import mongoose from "mongoose";
 import { env } from "../config/env";
 import { connectDB } from "../db/connect";
 import { Problem } from "../models/Problem";
-import {
-  ICaseResult,
-  ISubmission,
-  Submission,
-  SubmissionVerdict,
-} from "../models/Submission";
-import { judgeTest } from "./evaluate";
+import { Submission } from "../models/Submission";
+import { runSubmission, TestSpec } from "./runSubmission";
 import { getRunner } from "./runners";
-import { Sandbox } from "./types";
+import {
+  isDockerAvailable,
+  judgeImageExists,
+  removeAllJudgeContainers,
+} from "./runners/dockerRunner";
+import { ISubmission } from "../models/Submission";
 
 const STALE_JOB_MS = 2 * 60 * 1000;
 let shuttingDown = false;
@@ -32,20 +32,13 @@ async function recoverStaleJobs(): Promise<void> {
 }
 
 async function processSubmission(submission: ISubmission): Promise<void> {
-  let sandbox: Sandbox | null = null;
-
   try {
     const problem = await Problem.findById(submission.problem).lean();
     if (!problem) {
       throw new Error(`Problem not found for submission ${submission._id}`);
     }
 
-    const tests: Array<{
-      kind: "visible" | "hidden";
-      input: string;
-      expectedOutput: string;
-      tag?: string;
-    }> = [
+    const tests: TestSpec[] = [
       ...problem.visibleTestCases.map((tc) => ({
         kind: "visible" as const,
         input: tc.input,
@@ -62,96 +55,28 @@ async function processSubmission(submission: ISubmission): Promise<void> {
         : []),
     ];
 
-    const totalCount = tests.length;
     const runner = getRunner();
-    sandbox = await runner.createSandbox({
-      language: submission.language,
+    const result = await runSubmission({
+      runner,
       code: submission.code,
+      tests,
+      mode: submission.mode,
       timeLimitMs: problem.timeLimit,
       memoryLimitMb: problem.memoryLimit,
-      ...(env.judgeRunner === "fake"
-        ? { devExpectedOutputs: tests.map((t) => t.expectedOutput) }
-        : {}),
+      passDevOutputs: env.judgeRunner === "fake",
     });
-
-    const compileResult = await sandbox.compile();
-    if (!compileResult.ok) {
-      await Submission.findByIdAndUpdate(submission._id, {
-        $set: {
-          status: "done",
-          active: false,
-          verdict: "compile_error",
-          compileOutput: compileResult.output.slice(0, 4000),
-          passedCount: 0,
-          totalCount,
-          runtimeMs: 0,
-          caseResults: [],
-          finishedAt: new Date(),
-        },
-      });
-      return;
-    }
-
-    const caseResults: ICaseResult[] = [];
-    let passedCount = 0;
-    let runtimeMs = 0;
-    let overallVerdict: SubmissionVerdict = "accepted";
-    let failedTag: string | undefined;
-
-    for (let i = 0; i < tests.length; i++) {
-      const test = tests[i];
-      const runResult = await sandbox.runTest(test.input, i);
-      const verdict = judgeTest(runResult, test.expectedOutput);
-      const passed = verdict === "accepted";
-
-      runtimeMs = Math.max(runtimeMs, runResult.timeMs);
-      if (passed) {
-        passedCount++;
-      } else if (overallVerdict === "accepted") {
-        overallVerdict = verdict;
-        if (test.kind === "hidden" && test.tag) {
-          failedTag = test.tag;
-        }
-      }
-
-      if (test.kind === "visible") {
-        caseResults.push({
-          index: i + 1,
-          kind: "visible",
-          passed,
-          verdict,
-          timeMs: runResult.timeMs,
-          ...(test.tag ? { tag: test.tag } : {}),
-          input: test.input.slice(0, 2000),
-          expected: test.expectedOutput.slice(0, 2000),
-          actual: runResult.stdout.slice(0, 2000),
-        });
-      } else {
-        caseResults.push({
-          index: i + 1,
-          kind: "hidden",
-          passed,
-          verdict,
-          timeMs: runResult.timeMs,
-          ...(!passed && test.tag ? { tag: test.tag } : {}),
-        });
-      }
-
-      if (!passed && submission.mode === "submit") {
-        break;
-      }
-    }
 
     await Submission.findByIdAndUpdate(submission._id, {
       $set: {
         status: "done",
         active: false,
-        verdict: overallVerdict,
-        passedCount,
-        totalCount,
-        runtimeMs,
-        caseResults,
-        ...(failedTag ? { failedTag } : {}),
+        verdict: result.verdict,
+        passedCount: result.passedCount,
+        totalCount: result.totalCount,
+        runtimeMs: result.runtimeMs,
+        caseResults: result.caseResults,
+        ...(result.compileOutput ? { compileOutput: result.compileOutput } : {}),
+        ...(result.failedTag ? { failedTag: result.failedTag } : {}),
         finishedAt: new Date(),
       },
     });
@@ -165,14 +90,6 @@ async function processSubmission(submission: ISubmission): Promise<void> {
         finishedAt: new Date(),
       },
     });
-  } finally {
-    if (sandbox) {
-      try {
-        await sandbox.dispose();
-      } catch (disposeErr) {
-        console.error("[worker] Failed to dispose sandbox:", disposeErr);
-      }
-    }
   }
 }
 
@@ -220,6 +137,26 @@ process.on("SIGTERM", () => {
 });
 
 async function start(): Promise<void> {
+  getRunner(); // Fail closed in production if fake runner is configured
+
+  if (env.judgeRunner === "fake") {
+    console.warn(
+      "[worker] WARNING: Running in FAKE mode — any submission containing a // fake:... marker will be judged by marker!"
+    );
+  } else {
+    const dockerOk = await isDockerAvailable();
+    if (!dockerOk) {
+      console.error("Docker is not running. Start Docker Desktop and retry.");
+      process.exit(1);
+    }
+    const imageOk = await judgeImageExists();
+    if (!imageOk) {
+      console.error("Judge image missing. Run: npm run judge:build");
+      process.exit(1);
+    }
+    await removeAllJudgeContainers();
+  }
+
   await connectDB();
   await recoverStaleJobs();
   console.log(

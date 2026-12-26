@@ -16,6 +16,8 @@ export const env = {
   mongoUri: requireEnv("MONGODB_URI"),
   jwtSecret: requireEnv("JWT_SECRET"),
   webUrl: process.env.WEB_URL ?? "http://localhost:3000",
-  judgeRunner: process.env.JUDGE_RUNNER === "docker" ? "docker" : "fake",
+  judgeRunner: process.env.JUDGE_RUNNER === "fake" ? "fake" : "docker",
   judgePollMs: Number(process.env.JUDGE_POLL_MS ?? 1000),
+  judgeDockerImage: process.env.JUDGE_DOCKER_IMAGE ?? "coderoad-judge-cpp:1",
+  judgeMaxOutputBytes: Number(process.env.JUDGE_MAX_OUTPUT_BYTES ?? 1048576),
 };
