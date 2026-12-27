@@ -13,11 +13,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
-
   return (
     <div style={{ minHeight: "100vh", background: "#0e0b1a", display: "flex" }}>
       <Sidebar user={user} />
-      {children}
+      <main style={{ flex: 1, minWidth: 0 }}>{children}</main>
     </div>
   );
 }

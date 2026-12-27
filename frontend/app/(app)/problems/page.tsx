@@ -21,6 +21,7 @@ export default function ProblemsPage() {
   const [topic, setTopic] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [statuses, setStatuses] = useState<Record<string, "solved" | "attempted">>({});
 
   useEffect(() => {
     apiFetch<{ problems?: Problem[] }>("/api/problems")
@@ -30,6 +31,13 @@ export default function ProblemsPage() {
       .catch((e) => setError(e instanceof Error ? e.message : "Cannot reach server"))
       .finally(() => setLoading(false));
   }, []);
+
+
+  useEffect(() => {
+  apiFetch<{ statuses: Record<string, "solved" | "attempted"> }>("/api/progress/status")
+    .then((d) => setStatuses(d.statuses))
+    .catch(() => {});
+}, []);
 
   const difficultyColor = (d: string) => {
     const x = d.toLowerCase();
@@ -141,7 +149,9 @@ export default function ProblemsPage() {
             onClick={() => router.push(`/problems/${problem.slug}`)}
           >
             {/* Status */}
-            <span style={{ fontSize: "14px" }}>—</span>
+            <span style={{ fontSize: "14px", color: statuses[problem.slug] === "solved" ? "#28d4b8" : statuses[problem.slug] === "attempted" ? "#e8a020" : "#6a5888" }}>
+  {statuses[problem.slug] === "solved" ? "✓" : statuses[problem.slug] === "attempted" ? "•" : "—"}
+</span>
 
             {/* Title */}
             <div>
