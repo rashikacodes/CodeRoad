@@ -1,0 +1,118 @@
+{
+  "title": "Climbing Stairs",
+  "slug": "climbing-stairs",
+  "description": "You are climbing a staircase with n steps. Each move you can climb either 1 step or 2 steps. Count the number of distinct sequences of moves that take you exactly to the top.\n\nInput: one integer n.\nOutput: print the number of distinct ways.",
+  "difficulty": "Easy",
+  "topics": [
+    "Dynamic Programming"
+  ],
+  "companies": [
+    "Amazon",
+    "Adobe",
+    "Microsoft"
+  ],
+  "constraints": "1 <= n <= 80. The answer fits in a signed 64-bit integer.",
+  "examples": [
+    {
+      "input": "2",
+      "output": "2",
+      "explanation": "1+1 or 2."
+    },
+    {
+      "input": "3",
+      "output": "3",
+      "explanation": "1+1+1, 1+2 or 2+1."
+    }
+  ],
+  "starterCode": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    cin >> n;\n\n    // Write your solution here and print the number of ways\n\n    return 0;\n}\n",
+  "supportedLanguages": [
+    "cpp"
+  ],
+  "timeLimit": 1000,
+  "memoryLimit": 256,
+  "visibleTestCases": [
+    {
+      "input": "2",
+      "expectedOutput": "2",
+      "tag": "basic"
+    },
+    {
+      "input": "3",
+      "expectedOutput": "3",
+      "tag": "basic"
+    }
+  ],
+  "hiddenTestCases": [
+    {
+      "input": "1",
+      "expectedOutput": "1",
+      "tag": "minimum"
+    },
+    {
+      "input": "4",
+      "expectedOutput": "5",
+      "tag": "basic"
+    },
+    {
+      "input": "10",
+      "expectedOutput": "89",
+      "tag": "basic"
+    },
+    {
+      "input": "45",
+      "expectedOutput": "1836311903",
+      "tag": "exponential"
+    },
+    {
+      "input": "46",
+      "expectedOutput": "2971215073",
+      "tag": "overflow"
+    },
+    {
+      "input": "80",
+      "expectedOutput": "37889062373143906",
+      "tag": "max-size"
+    }
+  ],
+  "hintLadder": [
+    {
+      "level": 1,
+      "content": "Think about the very last move. From which steps could you have made it?"
+    },
+    {
+      "level": 2,
+      "content": "If you know the number of ways to reach the two steps just below the top, can you get the number of ways to reach the top?"
+    },
+    {
+      "level": 3,
+      "content": "The same smaller questions get asked again and again. How can you avoid answering them twice?"
+    },
+    {
+      "level": 4,
+      "content": "Each count is built from the two counts just below it. Work upward from the smallest staircases, and use a type that can hold large answers."
+    }
+  ],
+  "failureHints": [
+    {
+      "tag": "minimum",
+      "concept": "Smallest staircase",
+      "question": "How many ways are there when there is only one step?"
+    },
+    {
+      "tag": "exponential",
+      "concept": "Repeated work",
+      "question": "If you ask the same smaller question twice, does your code redo all of its work?"
+    },
+    {
+      "tag": "overflow",
+      "concept": "Answer too large for the type",
+      "question": "How big does the answer get for n = 80, and can your variable type hold that?"
+    },
+    {
+      "tag": "max-size",
+      "concept": "Largest input",
+      "question": "Does your solution stay correct and fast at n = 80?"
+    }
+  ],
+  "expectedComplexity": "O(n) time, O(1) extra space"
+}
